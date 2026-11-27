@@ -25,7 +25,7 @@ cd <repository-name>
 ```bash
 chmod +x touch_photo_dates.sh
 chmod +x touch_dates_from_filename.sh
-chmod +x rename_img_like_vid.sh
+chmod +x rename_media_by_date.sh
 ```
 4. Run the script
 ```bash
@@ -121,9 +121,9 @@ Supported filename patterns include:
 - `VID_YYYYMMDD_HHMMSS...`
 - `VIDYYYYMMDD_HHMMSS...`
 - filenames containing `YYYYMMDD_HHMMSS` or `YYYYMMDD-HHMMSS`
- Rename IMG files like VID files
+## Rename media by date
 
-Use `rename_img_like_vid.sh` to rename `IMG_*` files (or any mask you specify) using the same naming format as Android `VID_` files. The date is read from EXIF (`DateTimeOriginal` / `CreateDate`) and the original filename is preserved at the end.
+Use `rename_media_by_date.sh` to rename photos or videos by prefixing them with a tag and their capture date, keeping the original filename at the end. The date is read from metadata in this order: `DateTimeOriginal`, `CreateDate`, `MediaCreateDate`, `FileCreateDate`, `FileModifyDate`. Video timestamps stored as UTC are converted to local time.
 
 Example:
 
@@ -137,16 +137,29 @@ becomes:
 VID_20260509_193700_IMG_3088.jpg
 ```
 
+With a tag:
+
+```text
+IMG_0524.MOV  (created 2025-12-18 12:52:00)
+```
+
+becomes:
+
+```text
+iphone17_20251218_125200_IMG_0524.MOV
+```
+
 ### Usage
 
 ```bash
-./rename_img_like_vid.sh [-n] [-p prefix] <folder> [mask]
+./rename_media_by_date.sh [-n] [-p prefix | -t tag] <folder> [mask]
 ```
 
 ### Parameters
 
 - `-n` - **(Optional)** Dry run. Show what would be renamed without changing anything.
-- `-p prefix` - **(Optional)** Prefix to add. Default: `VID_`.
+- `-p prefix` - **(Optional)** Prefix added verbatim. Default: `VID_`.
+- `-t tag` - **(Optional)** Tag to add, an underscore is appended automatically. For example `-t iphone17` gives `iphone17_`.
 - `<folder>` - **(Required)** Directory containing files to rename.
 - `[mask]` - **(Optional)** Filename mask. Default: `IMG*`.
 
@@ -156,22 +169,27 @@ Files that already start with the prefix are skipped, so it is safe to re-run.
 
 Preview renaming JPG files starting with `IMG_`:
 ```bash
-./rename_img_like_vid.sh -n /path/to/photos 'IMG_*.jpg'
+./rename_media_by_date.sh -n /path/to/photos 'IMG_*.jpg'
 ```
 
 Apply the rename:
 ```bash
-./rename_img_like_vid.sh /path/to/photos 'IMG_*.jpg'
+./rename_media_by_date.sh /path/to/photos 'IMG_*.jpg'
+```
+
+Tag videos with the device that shot them:
+```bash
+./rename_media_by_date.sh -t iphone17 /path/to/videos 'IMG_*.MOV'
 ```
 
 Use a different prefix, for example `IMG_`:
 ```bash
-./rename_img_like_vid.sh -p 'IMG_' /path/to/photos 'IMG_*.jpg'
+./rename_media_by_date.sh -p 'IMG_' /path/to/photos 'IMG_*.jpg'
 ```
 
 Rename any file beginning with `IMG`:
 ```bash
-./rename_img_like_vid.sh /path/to/photos 'IMG*'
+./rename_media_by_date.sh /path/to/photos 'IMG*'
 ```
 
 ##

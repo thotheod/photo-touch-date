@@ -2,25 +2,31 @@
 
 DRY_RUN=false
 PREFIX="VID_"
-while getopts "np:" opt; do
+while getopts "np:t:" opt; do
   case $opt in
     n) DRY_RUN=true ;;
     p) PREFIX="$OPTARG" ;;
+    t) PREFIX="${OPTARG}_" ;;
     *) ;;
   esac
 done
 shift $((OPTIND - 1))
 
 if [ -z "${1:-}" ] || [ ! -d "$1" ]; then
-  echo "Usage: $0 [-n] [-p prefix] <folder> [mask]"
+  echo "Usage: $0 [-n] [-p prefix | -t tag] <folder> [mask]"
   echo "  -n:        Dry run. Show what would be renamed without changing anything"
-  echo "  -p prefix: Prefix to add (default: 'VID_')"
+  echo "  -p prefix: Prefix to add verbatim (default: 'VID_')"
+  echo "  -t tag:    Tag to add, an underscore is appended (e.g. -t iphone17 -> 'iphone17_')"
   echo "  folder:    Directory containing files to rename"
   echo "  mask:      Optional filename mask (default: 'IMG*')"
   echo ""
   echo "Example: $0 /path/to/photos 'IMG_*.jpg'"
   echo "  Renames IMG_3088.jpg with EXIF date 2026-05-09 19:37:00"
   echo "  to VID_20260509_193700_IMG_3088.jpg"
+  echo ""
+  echo "Example: $0 -t iphone17 /path/to/videos 'IMG_*.MOV'"
+  echo "  Renames IMG_0524.MOV created 2025-12-18 12:52:00"
+  echo "  to iphone17_20251218_125200_IMG_0524.MOV"
   exit 1
 fi
 
@@ -36,7 +42,7 @@ COUNT_SKIPPED=0
 COUNT_FAILED=0
 COUNT_ALREADY_PREFIXED=0
 
-count_file="/tmp/rename_img_like_vid_count_$$"
+count_file="/tmp/rename_media_by_date_count_$$"
 find "$FOLDER" -type f -name "$MASK" ! -name '._*' | wc -l | tr -d ' ' > "$count_file"
 TOTAL_FILES=$(cat "$count_file")
 rm -f "$count_file"
@@ -54,15 +60,20 @@ find "$FOLDER" -type f -name "$MASK" ! -name '._*' | sort | while read -r file; 
   if [[ "$filename" == ${PREFIX}* ]]; then
     COUNT_ALREADY_PREFIXED=$((COUNT_ALREADY_PREFIXED + 1))
     echo "Skipped (already prefixed): $file"
-    echo "$COUNT_RENAMED $COUNT_SKIPPED $COUNT_FAILED $COUNT_ALREADY_PREFIXED" > "/tmp/rename_img_like_vid_counters_$$"
+    echo "$COUNT_RENAMED $COUNT_SKIPPED $COUNT_FAILED $COUNT_ALREADY_PREFIXED" > "/tmp/rename_media_by_date_counters_$$"
     continue
   fi
 
-  datetime=$(exiftool -s3 -DateTimeOriginal -CreateDate "$file" | awk 'NF {print; exit}')
+  # QuickTimeUTC converts video timestamps (stored as UTC) to local time
+  datetime=$(exiftool -api QuickTimeUTC=1 -s3 \
+    -DateTimeOriginal -CreateDate -MediaCreateDate -FileCreateDate -FileModifyDate \
+    "$file" | awk 'NF && $0 != "0000:00:00 00:00:00" {print; exit}')
+  # Drop any timezone offset or sub-second part, keep 'YYYY:MM:DD HH:MM:SS'
+  datetime=$(echo "$datetime" | cut -c1-19)
 
   if [ -z "$datetime" ]; then
     COUNT_SKIPPED=$((COUNT_SKIPPED + 1))
-    echo "Skipped: $file (no EXIF date)"
+    echo "Skipped: $file (no date metadata)"
   else
     date_prefix=$(date -j -f "%Y:%m:%d %H:%M:%S" "$datetime" "+%Y%m%d_%H%M%S" 2>/dev/null)
 
@@ -91,12 +102,12 @@ find "$FOLDER" -type f -name "$MASK" ! -name '._*' | sort | while read -r file; 
     fi
   fi
 
-  echo "$COUNT_RENAMED $COUNT_SKIPPED $COUNT_FAILED $COUNT_ALREADY_PREFIXED" > "/tmp/rename_img_like_vid_counters_$$"
+  echo "$COUNT_RENAMED $COUNT_SKIPPED $COUNT_FAILED $COUNT_ALREADY_PREFIXED" > "/tmp/rename_media_by_date_counters_$$"
 done
 
-if [ -f "/tmp/rename_img_like_vid_counters_$$" ]; then
-  read COUNT_RENAMED COUNT_SKIPPED COUNT_FAILED COUNT_ALREADY_PREFIXED < "/tmp/rename_img_like_vid_counters_$$"
-  rm -f "/tmp/rename_img_like_vid_counters_$$"
+if [ -f "/tmp/rename_media_by_date_counters_$$" ]; then
+  read COUNT_RENAMED COUNT_SKIPPED COUNT_FAILED COUNT_ALREADY_PREFIXED < "/tmp/rename_media_by_date_counters_$$"
+  rm -f "/tmp/rename_media_by_date_counters_$$"
 fi
 
 echo ""
